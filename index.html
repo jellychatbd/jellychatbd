@@ -131,6 +131,11 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
 .aerr{color:#ffb4b4;font-size:13px;min-height:16px;margin:-4px 0 6px 4px}
 .otpbox{display:flex;gap:8px;justify-content:center;margin-bottom:10px}
 .otpbox input{width:42px;height:52px;text-align:center;font-size:20px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--ink)}
+.suspend{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:30px;background:#05102fee;backdrop-filter:blur(6px)}
+.suspend.show{display:flex}
+.suspend .ic{font-size:56px}
+.suspend h2{font-size:21px}
+.suspend p{color:var(--dim);font-size:14px;max-width:280px}
 /* call */
 .callwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:30px 10px calc(var(--sab) + 20px)}
 .ctop{text-align:center;margin-top:10px}
@@ -169,8 +174,30 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
 .hijab{position:absolute;inset:0;pointer-events:none;display:none}
 .hijab.on{display:block}
 .hijab svg{width:100%;height:100%}
+/* bottom tab bar */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:none;justify-content:space-around;align-items:center;padding:8px 10px calc(var(--sab) + 8px);gap:6px}
+.tabbar.show{display:flex}
+.tabbtn{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;color:var(--dim);background:none;border:0}
+.tabbtn span{font-size:20px}
+.tabbtn.on{color:var(--ink)}
+.tabbtn.on span{text-shadow:0 0 10px var(--glow)}
+.tabplus{width:50px;height:50px;border-radius:20px;font-size:22px;flex:none}
+.myhead{display:flex;align-items:center;gap:10px;flex:1;min-width:0;background:none;border:0;text-align:left}
+.myhead .av{width:46px;height:46px;font-size:21px}
+.myhead b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.myhead small{display:block;font-size:12px;color:var(--dim)}
+.prohead{display:flex;flex-direction:column;align-items:center;padding:10px 0 18px;text-align:center}
+.prohead .cavwrap{margin-bottom:10px;position:relative}
+.prohead .addpic{position:absolute;right:2px;bottom:2px;width:30px;height:30px;border-radius:50%;background:var(--glow);color:#03305a;font-size:16px;display:grid;place-items:center;border:2px solid #021}
+.prohead b{font-size:19px}
+.prohead small{color:var(--dim);font-size:13px;margin-top:2px}
+.calllist .row .ctype{font-size:12px}
+.calllist .row.miss span.p{color:#ff9797}
+.listpad{padding-bottom:90px}
 @media (prefers-reduced-motion:reduce){.pop,.bub i,.typing i{animation:none}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 <body>
 <div id="bg"></div><canvas id="fx"></canvas>
@@ -280,7 +307,9 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
      <input type="number" id="pfH" min="0" max="23" value="0"><span>ঘন্টা</span>
      <input type="number" id="pfM" min="0" max="59" value="0"><span>মিনিট</span>
     </div>
-    <p style="color:var(--dim);font-size:13px;margin:-8px 0 16px">৭টি পর্যন্ত ছবি যোগ করা যাবে। একটামাত্র দিলে সেটাই স্থির থাকবে, দুটো বা তার বেশি দিলে ঠিক করা সময় অন্তর ৫ সেকেন্ড ধরে আস্তে আস্তে মিশে একটা থেকে আরেকটায় বদলাবে।</p>
+    <p style="color:var(--dim);font-size:13px;margin:-8px 0 16px">৭টি পর্যন্ত ছবি যোগ করা যাবে।</p>
+    <div class="srow glass"><div class="lbl"><b>প্রোফাইলে একাধিক ছবি দেখান</b><small>বন্ধ থাকলে শুধু প্রথম ছবিটাই স্থির দেখাবে</small></div>
+     <div class="swi" id="pfMultiSwi"><i></i></div></div>
     <div class="slots" id="pfSlots"></div>
     <input type="file" id="pfFile" accept="image/*" style="display:none">
     <button class="abtn" id="pfSave">সংরক্ষণ করুন</button>
@@ -289,21 +318,47 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
  </section>
  <section class="view" id="home">
   <div class="top glass">
-   <div class="av shapeme pfwrap" id="myAvatar"><span class="emo">🪼</span><img class="pfimg" id="pfA"><img class="pfimg" id="pfB"></div>
-   <h1>Jellychat<small id="meOnlineLbl">আপনি অনলাইনে আছেন</small></h1>
+   <div class="myhead" id="openProfile" role="button" tabindex="0"><div class="av shapeme pfwrap" id="myAvatar"><span class="emo">👤</span><img class="pfimg" id="pfA"><img class="pfimg" id="pfB"></div>
+    <span><b id="myNameLbl">Jellychat</b><small id="meOnlineLbl">আপনি অনলাইনে আছেন</small></span></div>
    <button class="gbtn" id="snd" aria-label="শব্দ চালু বা বন্ধ">🔔</button>
-   <button class="gbtn" id="openset" aria-label="সেটিংস">⚙️</button>
   </div>
   <label class="search glass"><span>🔍</span><input id="q" placeholder="নাম খুঁজুন" data-ph="search"></label>
-  <div class="list" id="list"></div>
-  <button class="gbtn fab" data-toast="নতুন চ্যাট শীঘ্রই আসছে" aria-label="নতুন চ্যাট">✚</button>
+  <div class="list listpad" id="list"></div>
  </section>
+ <section class="view" id="callTab">
+  <div class="top glass"><h1>কল</h1></div>
+  <div class="list listpad calllist" id="callList"></div>
+ </section>
+ <section class="view" id="contactTab">
+  <div class="top glass"><h1>কন্টাক্ট</h1></div>
+  <p style="color:var(--dim);font-size:13px;padding:0 16px 10px">ফোনের সেভ করা নম্বরে চাপ দিলে সরাসরি ডায়ালার খুলবে।</p>
+  <div class="list listpad" id="contactList"></div>
+ </section>
+ <section class="view" id="addFriend">
+  <div class="callwrap">
+   <button class="aback" id="afBack" style="align-self:flex-start">‹ ফিরে যান</button>
+   <div class="authlogo"><h1>বন্ধু যোগ করুন</h1><p>Jellychat ব্যবহারকারীর ফোন নম্বর দিন</p></div>
+   <label class="afield glass"><span>📱</span><input id="afPhone" type="tel" placeholder="ফোন নম্বর" inputmode="tel"></label>
+   <button class="abtn" id="afSend">অনুরোধ পাঠান</button>
+  </div>
+ </section>
+ <div class="tabbar glass" id="tabbar">
+  <button class="tabbtn" data-tab="home"><span>💬</span>Chat</button>
+  <button class="tabbtn" data-tab="callTab"><span>📞</span>Call</button>
+  <button class="tabbtn" data-tab="contactTab"><span>👥</span>Contact</button>
+  <button class="gbtn tabplus" id="tabAdd" aria-label="বন্ধু যোগ করুন">✚</button>
+ </div>
  <section class="view" id="settings">
   <div class="top glass">
    <button class="gbtn" id="setback" aria-label="ফিরে যান">‹</button>
    <h1 id="setTitle">সেটিংস</h1>
   </div>
   <div class="setwrap">
+   <div class="prohead">
+    <div class="cavwrap"><div class="av shapeme pfwrap cav140" id="myAvatar2"><span class="emo">👤</span><img class="pfimg" id="pfA2"><img class="pfimg" id="pfB2"></div>
+     <button class="addpic" id="addPicBtn" aria-label="ছবি বদলান">＋</button></div>
+    <b id="proName">Jellychat</b><small id="proPhone"></small>
+   </div>
    <div class="sgroup">
     <h2 id="lblLang">ভাষা</h2>
     <div class="seg" id="langSeg">
@@ -378,6 +433,7 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
  </section>
 </div>
 <div class="toast glass" id="toast"></div>
+<div class="suspend" id="suspendOverlay"><div class="ic">⛔</div><h2>আপনার অ্যাকাউন্ট স্থগিত করা হয়েছে</h2><p>নিয়ম ভঙ্গের কারণে আপনার অ্যাকাউন্টটি বন্ধ করে দেওয়া হয়েছে। কোনো প্রশ্ন থাকলে সহায়তা কেন্দ্রে যোগাযোগ করুন।</p></div>
 <script>
 const people=[
  {n:"মা",e:"🌺",s:"blob",on:1,u:2,p:"খাওয়া হয়েছে বাবা?"},
@@ -440,51 +496,96 @@ $("#glassRange").oninput=e=>{S.glass=+e.target.value;saveS();applySettings()};
 $("#soundSwi").onclick=()=>{S.sound=!S.sound;saveS();applySettings()};
 $("#onlineSwi").onclick=()=>{S.online=!S.online;saveS();applySettings()};
 $("#motionSwi").onclick=()=>{S.motion=!S.motion;saveS();applySettings();buildFireflies()};
-$("#openset").onclick=()=>show("settings");
+$("#openProfile").onclick=()=>show("settings");
+$("#openProfile").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show("settings")}};
 $("#setback").onclick=()=>show("home");
-/* ---- auth (demo only: stored in this browser, not a real server) ---- */
-let ACC={};try{ACC=JSON.parse(localStorage.getItem("deepchat_accounts")||"{}")}catch(e){}
+$("#addPicBtn").onclick=()=>show("pfSet");
+document.querySelectorAll(".tabbtn").forEach(b=>b.onclick=()=>show(b.dataset.tab));
+$("#tabAdd").onclick=()=>{$("#afPhone").value="";show("addFriend")};
+$("#afBack").onclick=()=>show("contactTab");
+$("#afSend").onclick=()=>{const p=$("#afPhone").value.trim();if(!p)return;toast("অনুরোধ পাঠানো হয়েছে");show("contactTab")};
+const DEMO_CONTACTS=[{n:"মা",ph:"+8801700000001"},{n:"রাফি ভাই",ph:"+8801700000002"},{n:"তানিয়া",ph:"+8801700000003"},{n:"ডাক্তার আলম",ph:"+8801700000004"},{n:"বড় আপু",ph:"+8801700000005"}];
+function renderContactList(){$("#contactList").innerHTML=DEMO_CONTACTS.map(c=>`<a class="row glass" href="tel:${c.ph}"><div class="av ${S.shape}">👤</div><div class="t"><b>${c.n}</b><span class="p">${c.ph}</span></div><div class="n" style="background:none;color:var(--glow);font-size:18px">📞</div></a>`).join("")}
+let callLog=[];try{callLog=JSON.parse(localStorage.getItem("deepchat_calllog")||"[]")}catch(e){}
+function saveLog(){try{localStorage.setItem("deepchat_calllog",JSON.stringify(callLog))}catch(e){}}
+function logCall(name,emoji,type,missed){callLog.unshift({name,emoji,type,missed,t:new Date().toLocaleTimeString("bn-BD",{hour:"numeric",minute:"2-digit"})});callLog=callLog.slice(0,30);saveLog()}
+function renderCallList(){$("#callList").innerHTML=callLog.length?callLog.map(c=>`<div class="row glass ${c.missed?"miss":""}"><div class="av ${S.shape}">${c.emoji}</div><div class="t"><b>${c.name}</b><span class="p">${c.missed?"মিসড কল":c.type==="video"?"ভিডিও কল":"ভয়েস কল"} · ${c.t}</span></div></div>`).join(""):'<p style="text-align:center;color:var(--dim)">এখনো কোনো কল হয়নি</p>'}
+function setMyName(name,ph){$("#myNameLbl").textContent=name||ph||"Jellychat"}
+/* ---- auth, backed by Firestore (shared across everyone, not just this browser) ---- */
+const firebaseConfig={apiKey:"AIzaSyAxJ2y2KK3rMIBm7gUxaK6Wuz4F-wygxno",authDomain:"jellychat-bd.firebaseapp.com",projectId:"jellychat-bd",storageBucket:"jellychat-bd.firebasestorage.app",messagingSenderId:"95154636892",appId:"1:95154636892:web:8913f6884ce0b28eedbe99"};
+firebase.initializeApp(firebaseConfig);
+const db=firebase.firestore();
 let SESSION=localStorage.getItem("deepchat_session")||null;
-let pendingSignup=null,pendingReset=null,otpPurpose=null;
-function saveAcc(){try{localStorage.setItem("deepchat_accounts",JSON.stringify(ACC))}catch(e){}}
+let pendingSignup=null,pendingReset=null,otpPurpose=null,myDoc=null,unsubBlock=null;
 function t(){return I18N[S.lang]||I18N.bn}
 function normPhone(v){return (v||"").replace(/[^\d+]/g,"")}
 function err(id,key){$(id).textContent=key?t()[key]:""}
-function bootApp(){SESSION=normPhone($("#lPhone").value)||SESSION;localStorage.setItem("deepchat_session",SESSION);
- $("#accPhoneLbl").textContent=t().loggedAs+": "+SESSION;show("home");applySettings()}
-$("#lGo").onclick=()=>{const ph=normPhone($("#lPhone").value),pw=$("#lPass").value;err("#lErr");
+function setBusy(btnId,on,label){const b=$(btnId);b.disabled=on;if(on){b.dataset.old=b.querySelector("span")?b.querySelector("span").textContent:b.textContent;if(b.querySelector("span"))b.querySelector("span").textContent="...";}else if(b.dataset.old){if(b.querySelector("span"))b.querySelector("span").textContent=b.dataset.old}}
+function watchBlock(ph){if(unsubBlock)unsubBlock();
+ unsubBlock=db.collection("users").doc(ph).onSnapshot(doc=>{const d=doc.data();
+  if(d&&d.blocked){$("#suspendOverlay").classList.add("show");stopRingtone();stopStream();clearInterval(callTimerId);
+   localStorage.removeItem("deepchat_session");if(unsubBlock)unsubBlock();unsubBlock=null;SESSION=null}
+ },e=>{});}
+function bootApp(name,ph){SESSION=ph;localStorage.setItem("deepchat_session",ph);
+ $("#accPhoneLbl").textContent=t().loggedAs+": "+ph;setMyName(name,ph);watchBlock(ph);show("home");applySettings()}
+$("#lGo").onclick=async()=>{const ph=normPhone($("#lPhone").value),pw=$("#lPass").value;err("#lErr");
  if(ph.length<7)return err("#lErr","errPhone");
- if(!ACC[ph]||ACC[ph].pass!==pw)return err("#lErr","errPass");
- localStorage.setItem("deepchat_session",ph);SESSION=ph;$("#accPhoneLbl").textContent=t().loggedAs+": "+ph;show("home");applySettings()};
+ setBusy("#lGo",true);
+ try{const doc=await db.collection("users").doc(ph).get();const d=doc.data();
+  if(!doc.exists||d.pass!==pw)return err("#lErr","errPass");
+  if(d.blocked){$("#suspendOverlay").classList.add("show");return}
+  bootApp(d.name,ph)}
+ catch(e){err("#lErr","errPhone");toast("ইন্টারনেট সংযোগ সমস্যা")}
+ finally{setBusy("#lGo",false)}};
 $("#lEye").onclick=()=>{const i=$("#lPass");i.type=i.type==="password"?"text":"password"};
 $("#toForgot").onclick=()=>{err("#fgErr");$("#fgPhone").value="";show("forgot")};
 $("#toSignup").onclick=()=>{err("#suErr");$("#suName").value="";$("#suPhone").value="";$("#suPass").value="";show("signup")};
 $("#suBack").onclick=()=>show("login");
-$("#suGo").onclick=()=>{const nm=$("#suName").value.trim(),ph=normPhone($("#suPhone").value),pw=$("#suPass").value;err("#suErr");
+$("#suGo").onclick=async()=>{const nm=$("#suName").value.trim(),ph=normPhone($("#suPhone").value),pw=$("#suPass").value;err("#suErr");
  if(ph.length<7)return err("#suErr","errPhone");
  if(pw.length<4)return err("#suErr","errShort");
- if(ACC[ph])return err("#suErr","errExist");
- pendingSignup={name:nm||ph,phone:ph,pass:pw};otpPurpose="signup";err("#otErr");
- document.querySelectorAll("#otpBox input").forEach(i=>i.value="");show("otp")};
+ setBusy("#suGo",true);
+ try{const doc=await db.collection("users").doc(ph).get();
+  if(doc.exists)return err("#suErr","errExist");
+  pendingSignup={name:nm||ph,phone:ph,pass:pw};otpPurpose="signup";err("#otErr");
+  document.querySelectorAll("#otpBox input").forEach(i=>i.value="");show("otp")}
+ catch(e){toast("ইন্টারনেট সংযোগ সমস্যা")}
+ finally{setBusy("#suGo",false)}};
 $("#fgBack").onclick=()=>show("login");
-$("#fgGo").onclick=()=>{const ph=normPhone($("#fgPhone").value);err("#fgErr");
+$("#fgGo").onclick=async()=>{const ph=normPhone($("#fgPhone").value);err("#fgErr");
  if(ph.length<7)return err("#fgErr","errPhone");
- if(!ACC[ph])return err("#fgErr","errNoAcc");
- pendingReset={phone:ph};otpPurpose="reset";err("#otErr");
- document.querySelectorAll("#otpBox input").forEach(i=>i.value="");show("otp")};
+ setBusy("#fgGo",true);
+ try{const doc=await db.collection("users").doc(ph).get();
+  if(!doc.exists)return err("#fgErr","errNoAcc");
+  pendingReset={phone:ph};otpPurpose="reset";err("#otErr");
+  document.querySelectorAll("#otpBox input").forEach(i=>i.value="");show("otp")}
+ catch(e){toast("ইন্টারনেট সংযোগ সমস্যা")}
+ finally{setBusy("#fgGo",false)}};
 $("#otBack").onclick=()=>show(otpPurpose==="reset"?"forgot":"signup");
 document.querySelectorAll("#otpBox input").forEach((inp,idx,all)=>{
  inp.oninput=()=>{inp.value=inp.value.replace(/\D/g,"").slice(0,1);if(inp.value&&all[idx+1])all[idx+1].focus()};
  inp.onkeydown=e=>{if(e.key==="Backspace"&&!inp.value&&all[idx-1])all[idx-1].focus()}});
-$("#otGo").onclick=()=>{const code=[...document.querySelectorAll("#otpBox input")].map(i=>i.value).join("");err("#otErr");
+$("#otGo").onclick=async()=>{const code=[...document.querySelectorAll("#otpBox input")].map(i=>i.value).join("");err("#otErr");
  if(code!=="123456")return err("#otErr","errOtp");
- if(otpPurpose==="signup"){ACC[pendingSignup.phone]={name:pendingSignup.name,pass:pendingSignup.pass};saveAcc();SESSION=pendingSignup.phone;localStorage.setItem("deepchat_session",SESSION);$("#accPhoneLbl").textContent=t().loggedAs+": "+SESSION;show("home");applySettings()}
- else if(otpPurpose==="reset"){err("#npErr");$("#npPass").value="";show("newpass")}};
-$("#npGo").onclick=()=>{const pw=$("#npPass").value;err("#npErr");
+ setBusy("#otGo",true);
+ try{
+  if(otpPurpose==="signup"){await db.collection("users").doc(pendingSignup.phone).set({name:pendingSignup.name,pass:pendingSignup.pass,blocked:false,createdAt:Date.now()});
+   bootApp(pendingSignup.name,pendingSignup.phone)}
+  else if(otpPurpose==="reset"){err("#npErr");$("#npPass").value="";show("newpass")}
+ }catch(e){toast("ইন্টারনেট সংযোগ সমস্যা")}
+ finally{setBusy("#otGo",false)}};
+$("#npGo").onclick=async()=>{const pw=$("#npPass").value;err("#npErr");
  if(pw.length<4)return err("#npErr","errShort");
- ACC[pendingReset.phone].pass=pw;saveAcc();toast(S.lang==="en"?"Password updated":"পাসওয়ার্ড বদলানো হয়েছে");show("login")};
-$("#logoutBtn").onclick=()=>{localStorage.removeItem("deepchat_session");SESSION=null;$("#lPhone").value="";$("#lPass").value="";show("login")};
-if(SESSION&&ACC[SESSION]){$("#accPhoneLbl").textContent=t().loggedAs+": "+SESSION}
+ setBusy("#npGo",true);
+ try{await db.collection("users").doc(pendingReset.phone).update({pass:pw});
+  toast(S.lang==="en"?"Password updated":"পাসওয়ার্ড বদলানো হয়েছে");show("login")}
+ catch(e){toast("ইন্টারনেট সংযোগ সমস্যা")}
+ finally{setBusy("#npGo",false)}};
+$("#logoutBtn").onclick=()=>{if(unsubBlock)unsubBlock();localStorage.removeItem("deepchat_session");SESSION=null;$("#lPhone").value="";$("#lPass").value="";show("login")};
+if(SESSION){db.collection("users").doc(SESSION).get().then(doc=>{
+ if(doc.exists&&!doc.data().blocked){const d=doc.data();$("#accPhoneLbl").textContent=t().loggedAs+": "+SESSION;setMyName(d.name,SESSION);watchBlock(SESSION);show("home");applySettings()}
+ else{localStorage.removeItem("deepchat_session");SESSION=null}
+}).catch(()=>{});}
 /* ---- calls (demo: UI + real camera/mic preview, no actual network call) ---- */
 let callStream=null,callTimerId=null,callSecs=0,callVideo=false,facing="user",muted=false,camOff=false,speakerOn=true,callReturnView="home";
 function setAv(id,p){const e=$("#"+id);e.textContent=p.e;e.className="av "+S.shape+" cav140"}
@@ -501,26 +602,26 @@ function connectCall(){stopRingtone();show("callActive");setAv("caAv",people[cur
  $("#hijabBtn").style.display=callVideo?"block":"none";
  if(callVideo)startSelfPreview()}
 $("#hijabBtn").onclick=()=>{const on=$("#hijabLayer").classList.toggle("on");$("#hijabBtn").classList.toggle("on",on);$("#hijabBtn").textContent=on?"হিজাব সরান":"হিজাব ব্যবহার করুন"};
-function endCall(){clearInterval(callTimerId);stopStream();show(callReturnView)}
-$("#voiceCallBtn").onclick=()=>{if(cur===null)return;callVideo=false;callReturnView="chat";show("callOut");setAv("coAv",people[cur]);$("#coName").textContent=people[cur].n;
+function endCall(){clearInterval(callTimerId);stopStream();logCall(people[cur].n,people[cur].e,callVideo?"video":"voice",false);show(callReturnView)}
+$("#voiceCallBtn").onclick=()=>{if(cur===null)return;callVideo=false;callReturnView="callTab";show("callOut");setAv("coAv",people[cur]);$("#coName").textContent=people[cur].n;
  setTimeout(()=>{if($("#callOut").classList.contains("show"))connectCall()},2600)};
-$("#videoCallBtn").onclick=()=>{if(cur===null)return;callVideo=true;callReturnView="chat";show("callOut");setAv("coAv",people[cur]);$("#coName").textContent=people[cur].n;
+$("#videoCallBtn").onclick=()=>{if(cur===null)return;callVideo=true;callReturnView="callTab";show("callOut");setAv("coAv",people[cur]);$("#coName").textContent=people[cur].n;
  setTimeout(()=>{if($("#callOut").classList.contains("show"))connectCall()},2600)};
-$("#coEnd").onclick=()=>show(callReturnView);
-$("#demoIncoming").onclick=()=>{const i=(Math.random()*people.length)|0;cur=i;callVideo=Math.random()<.5;callReturnView="home";show("callIn");setAv("ciAv",people[i]);$("#ciName").textContent=people[i].n;
+$("#coEnd").onclick=()=>{logCall(people[cur].n,people[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
+$("#demoIncoming").onclick=()=>{const i=(Math.random()*people.length)|0;cur=i;callVideo=Math.random()<.5;callReturnView="callTab";show("callIn");setAv("ciAv",people[i]);$("#ciName").textContent=people[i].n;
  $("#ciLbl").textContent=callVideo?"ইনকামিং ভিডিও কল":"ইনকামিং ভয়েস কল";startRingtone()};
 $("#ciAccept").onclick=()=>connectCall();
-$("#ciDecline").onclick=()=>{stopRingtone();show(callReturnView)};
+$("#ciDecline").onclick=()=>{stopRingtone();logCall(people[cur].n,people[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
 $("#caEnd").onclick=endCall;
 $("#caMute").onclick=()=>{muted=!muted;$("#caMute").classList.toggle("on",muted);if(callStream)callStream.getAudioTracks().forEach(t=>t.enabled=!muted)};
 $("#caSpk").onclick=()=>{speakerOn=!speakerOn;$("#caSpk").classList.toggle("on",speakerOn)};
 $("#caCam").onclick=()=>{if(!callVideo)return;camOff=!camOff;$("#caCam").classList.toggle("on",camOff);$("#selfpv").style.display=camOff?"none":"block";if(callStream)callStream.getVideoTracks().forEach(t=>t.enabled=!camOff)};
 $("#caFlip").onclick=async()=>{if(!callVideo)return;facing=facing==="user"?"environment":"user";stopStream();await startSelfPreview()};
 /* ---- own profile photo slideshow (demo: stored in this browser) ---- */
-let PF={hours:0,minutes:0,images:[]};try{Object.assign(PF,JSON.parse(localStorage.getItem("deepchat_pf")||"{}"))}catch(e){}
+let PF={hours:0,minutes:0,images:[],multi:true};try{Object.assign(PF,JSON.parse(localStorage.getItem("deepchat_pf")||"{}"))}catch(e){}
 let pfTimerId=null,pfIdx=0,pfSlotSel=null;
 function savePF(){try{localStorage.setItem("deepchat_pf",JSON.stringify(PF))}catch(e){}}
-function pfSummary(){const n=PF.images.length;return n===0?"একটাও ছবি যোগ করা হয়নি":n===1?"১টা ছবি (স্থির)":n+"টা ছবি ঘুরে ঘুরে দেখাবে"}
+function pfSummary(){const n=PF.images.length;return n===0?"একটাও ছবি যোগ করা হয়নি":(n===1||!PF.multi)?"১টা ছবি দেখাচ্ছে (স্থির)":n+"টা ছবি ঘুরে ঘুরে দেখাবে"}
 function renderSlots(){const box=$("#pfSlots");box.innerHTML="";
  for(let i=0;i<7;i++){const d=document.createElement("div");d.className="slot";
   if(PF.images[i]){d.innerHTML=`<img src="${PF.images[i]}"><div class="rm" data-i="${i}">✕</div>`}
@@ -530,16 +631,17 @@ $("#pfSlots").onclick=e=>{const rm=e.target.closest(".rm");if(rm){PF.images.spli
  const s=e.target.closest(".slot[data-add]");if(s&&PF.images.length<7){pfSlotSel=true;$("#pfFile").click()}};
 $("#pfFile").onchange=()=>{const f=$("#pfFile").files[0];if(!f)return;const r=new FileReader();
  r.onload=()=>{if(PF.images.length<7)PF.images.push(r.result);renderSlots()};r.readAsDataURL(f);$("#pfFile").value=""};
-$("#openPfSet").onclick=()=>{$("#pfH").value=PF.hours;$("#pfM").value=PF.minutes;renderSlots();show("pfSet")};
+$("#openPfSet").onclick=()=>{$("#pfH").value=PF.hours;$("#pfM").value=PF.minutes;$("#pfMultiSwi").classList.toggle("on",PF.multi);renderSlots();show("pfSet")};
+$("#pfMultiSwi").onclick=()=>$("#pfMultiSwi").classList.toggle("on");
 $("#pfBack").onclick=()=>show("settings");
-$("#pfSave").onclick=()=>{PF.hours=Math.max(0,Math.min(23,+$("#pfH").value||0));PF.minutes=Math.max(0,Math.min(59,+$("#pfM").value||0));savePF();
+$("#pfSave").onclick=()=>{PF.hours=Math.max(0,Math.min(23,+$("#pfH").value||0));PF.minutes=Math.max(0,Math.min(59,+$("#pfM").value||0));PF.multi=$("#pfMultiSwi").classList.contains("on");savePF();
  $("#pfSumm").textContent=pfSummary();startPfRotation();show("settings")};
-function applyPfFrame(url){const a=$("#pfA"),b=$("#pfB"),next=a.classList.contains("on")?b:a,cur=a.classList.contains("on")?a:b;
- next.src=url;requestAnimationFrame(()=>{next.classList.add("on");cur.classList.remove("on")})}
+function applyPfFrame(url){["",'2'].forEach(sfx=>{const a=$("#pfA"+sfx),b=$("#pfB"+sfx),next=a.classList.contains("on")?b:a,old=a.classList.contains("on")?a:b;
+ next.src=url;requestAnimationFrame(()=>{next.classList.add("on");old.classList.remove("on")})})}
 function startPfRotation(){clearInterval(pfTimerId);pfIdx=0;
- if(PF.images.length===0){$("#pfA").classList.remove("on");$("#pfB").classList.remove("on");return}
+ if(PF.images.length===0){["#pfA","#pfB","#pfA2","#pfB2"].forEach(id=>$(id).classList.remove("on"));return}
  applyPfFrame(PF.images[0]);
- if(PF.images.length===1)return;
+ if(PF.images.length===1||!PF.multi)return;
  const ms=Math.max(1,(PF.hours*3600+PF.minutes*60))*1000;
  pfTimerId=setInterval(()=>{pfIdx=(pfIdx+1)%PF.images.length;applyPfFrame(PF.images[pfIdx])},ms)}
 $("#pfSumm").textContent=pfSummary();startPfRotation();
@@ -569,7 +671,11 @@ function renderList(f=""){
  $("#list").innerHTML=people.map((p,i)=>({p,i})).filter(x=>x.p.n.includes(f)).map(({p,i})=>`<button class="row glass" data-i="${i}"><div class="av ${S.shape} ${(S.online&&p.on)?"on":""}">${p.e}</div><div class="t"><b>${p.n}</b><span class="p">${(hist[i]||[]).slice(-1)[0]?.t||p.p}</span></div>${p.u?`<div class="n">${p.u}</div>`:""}</button>`).join("")||'<p style="text-align:center;color:var(--dim)">কাউকে পাওয়া যায়নি। অন্য নাম লিখুন।</p>'}
 $("#q").oninput=e=>renderList(e.target.value.trim());
 $("#list").onclick=e=>{const r=e.target.closest(".row");if(r)open(+r.dataset.i)};
-function show(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("show",v.id===id));$("#jelly").classList.toggle("show",id==="home")}
+const TOPLEVEL=["home","callTab","contactTab"];
+function show(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("show",v.id===id));$("#jelly").classList.toggle("show",id==="home");
+ $("#tabbar").classList.toggle("show",TOPLEVEL.includes(id));
+ document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));
+ if(id==="callTab")renderCallList();if(id==="contactTab")renderContactList();if(id==="settings"){$("#proName").textContent=$("#myNameLbl").textContent;$("#proPhone").textContent=SESSION||""}}
 function open(i){cur=i;const p=people[i];p.u=0;$("#cname").textContent=p.n;const a=$("#cav");a.textContent=p.e;$("#msgs").innerHTML="";
  hist[i]=hist[i]||[{w:"in",t:p.p}];hist[i].forEach(m=>add(m.w,m.t,false));show("chat");
  if(!hist[i].seen){hist[i].seen=1;setTimeout(()=>cur===i&&receive(i,"আজ কেমন আছো? 🌊"),1400)}}
@@ -578,16 +684,15 @@ function add(w,t,anim=true){const d=document.createElement("div");d.className="m
  if(anim&&w==="in"){const b=document.createElement("div");b.className="bub";for(let k=0;k<7;k++){const s=document.createElement("i"),z=6+Math.random()*10;s.style.cssText=`left:${8+Math.random()*80}%;width:${z}px;height:${z}px;--dx:${(Math.random()*30-15)|0}px;animation-delay:${k*70}ms`;b.append(s)}d.append(b);setTimeout(()=>b.remove(),2000)}
  $("#msgs").append(d);$("#msgs").scrollTop=1e9}
 function receive(i,t){hist[i].push({w:"in",t});if(cur===i){add("in",t);bubbleSound()}else{people[i].u++;toast("নতুন বার্তা: "+people[i].n);bubbleSound()}}
-function sendMsg(){const inp=$("#inp"),t=inp.value.trim();if(!t||cur===null)return;inp.value="";hist[cur].push({w:"out",t});add("out",t);blip(0,520);
+function sendMsg(){const inp=$("#inp"),t=inp.value.trim();if(!t||cur===null)return;inp.value="";inp.focus();hist[cur].push({w:"out",t});add("out",t);blip(0,520);
  const i=cur,ty=document.createElement("div");ty.className="typing";ty.innerHTML="<i></i><i></i><i></i>";setTimeout(()=>{if(cur===i){$("#msgs").append(ty);$("#msgs").scrollTop=1e9}},500);
  setTimeout(()=>{ty.remove();receive(i,replies[(Math.random()*replies.length)|0])},1800)}
-$("#send").onclick=sendMsg;$("#inp").onkeydown=e=>{if(e.key==="Enter")sendMsg()};
+$("#send").onclick=sendMsg;$("#send").onmousedown=e=>e.preventDefault();$("#inp").onkeydown=e=>{if(e.key==="Enter")sendMsg()};
 /* fireflies */
 const cv=$("#fx"),cx=cv.getContext("2d");let W,H,F=[];
 function size(){W=cv.width=innerWidth;H=cv.height=innerHeight}size();addEventListener("resize",size);
 const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
 applySettings();buildFireflies();
-if(SESSION&&ACC[SESSION])show("home");
 (function loop(t=0){cx.clearRect(0,0,W,H);for(const f of F){const a=.35+.65*Math.abs(Math.sin(t/1100+f.ph)),x=(f.x*W+Math.sin(t/3000*f.s*20+f.ph)*30),y=((f.y-(still||S.motion?0:t/1e5*f.s*30))%1+1)%1*H;
  const g=cx.createRadialGradient(x,y,0,x,y,f.r*7);g.addColorStop(0,`rgba(${f.c},${a})`);g.addColorStop(1,`rgba(${f.c},0)`);cx.fillStyle=g;cx.beginPath();cx.arc(x,y,f.r*7,0,6.3);cx.fill()}
  requestAnimationFrame(loop)})();
