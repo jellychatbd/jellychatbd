@@ -435,14 +435,13 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
 <div class="toast glass" id="toast"></div>
 <div class="suspend" id="suspendOverlay"><div class="ic">⛔</div><h2>আপনার অ্যাকাউন্ট স্থগিত করা হয়েছে</h2><p>নিয়ম ভঙ্গের কারণে আপনার অ্যাকাউন্টটি বন্ধ করে দেওয়া হয়েছে। কোনো প্রশ্ন থাকলে সহায়তা কেন্দ্রে যোগাযোগ করুন।</p></div>
 <script>
-const people=[
- {n:"মা",e:"🌺",s:"blob",on:1,u:2,p:"খাওয়া হয়েছে বাবা?"},
- {n:"রাফি ভাই",e:"🐬",s:"hex",on:1,u:0,p:"কাল দেখা হচ্ছে"},
- {n:"তানিয়া",e:"🪼",s:"blob",on:0,u:1,p:"ছবিগুলো পাঠিয়ে দিও"},
- {n:"অফিস গ্রুপ",e:"🐙",s:"hex",on:1,u:0,p:"মিটিং ৫টায়"}
-];
-const replies=["আচ্ছা, ঠিক আছে 😊","একটু পরে কথা বলি?","দারুণ খবর!","হাহা, সত্যি নাকি?","আমি রাস্তায়, পৌঁছে জানাচ্ছি","ধন্যবাদ, মনে থাকবে 🌊"];
-const hist={};let cur=null,ac=null;
+let friends=[];let cur=null,ac=null,unsubFriends=null,msgUnsub=null,MY_NAME="";
+function chatIdFor(a,b){return[a,b].sort().join("_")}
+function loadFriends(){if(unsubFriends)unsubFriends();
+ unsubFriends=db.collection("users").doc(SESSION).collection("contacts").onSnapshot(snap=>{
+  const old=friends;friends=snap.docs.map(d=>{const v=d.data(),prev=old.find(x=>x.phone===v.phone);
+   return{phone:v.phone,n:v.name||v.phone,e:"👤",on:false,u:prev?prev.u:0,p:(prev&&prev.p)||"চ্যাট শুরু করতে চাপুন"}});
+  renderList($("#q")?.value.trim()||"")},e=>{});}
 const $=s=>document.querySelector(s);
 /* ---- settings & i18n ---- */
 const I18N={
@@ -499,11 +498,21 @@ $("#motionSwi").onclick=()=>{S.motion=!S.motion;saveS();applySettings();buildFir
 $("#openProfile").onclick=()=>show("settings");
 $("#openProfile").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show("settings")}};
 $("#setback").onclick=()=>show("home");
-$("#addPicBtn").onclick=()=>show("pfSet");
+$("#addPicBtn").onclick=()=>openPfPopup();
 document.querySelectorAll(".tabbtn").forEach(b=>b.onclick=()=>show(b.dataset.tab));
 $("#tabAdd").onclick=()=>{$("#afPhone").value="";show("addFriend")};
 $("#afBack").onclick=()=>show("contactTab");
-$("#afSend").onclick=()=>{const p=$("#afPhone").value.trim();if(!p)return;toast("অনুরোধ পাঠানো হয়েছে");show("contactTab")};
+$("#afSend").onclick=async()=>{const ph=normPhone($("#afPhone").value);if(ph.length<7)return toast("সঠিক ফোন নম্বর দিন");
+ if(ph===SESSION)return toast("নিজেকে যোগ করা যাবে না");
+ setBusy("#afSend",true);
+ try{const doc=await db.collection("users").doc(ph).get();
+  if(!doc.exists){toast("এই নম্বরে কোনো Jellychat অ্যাকাউন্ট নেই");return}
+  const d=doc.data(),batch=db.batch();
+  batch.set(db.collection("users").doc(SESSION).collection("contacts").doc(ph),{phone:ph,name:d.name});
+  batch.set(db.collection("users").doc(ph).collection("contacts").doc(SESSION),{phone:SESSION,name:MY_NAME});
+  await batch.commit();toast(d.name+" কে বন্ধু হিসেবে যোগ করা হয়েছে");show("home")}
+ catch(e){toast("ইন্টারনেট সংযোগ সমস্যা")}
+ finally{setBusy("#afSend",false)}};
 const DEMO_CONTACTS=[{n:"মা",ph:"+8801700000001"},{n:"রাফি ভাই",ph:"+8801700000002"},{n:"তানিয়া",ph:"+8801700000003"},{n:"ডাক্তার আলম",ph:"+8801700000004"},{n:"বড় আপু",ph:"+8801700000005"}];
 function renderContactList(){$("#contactList").innerHTML=DEMO_CONTACTS.map(c=>`<a class="row glass" href="tel:${c.ph}"><div class="av ${S.shape}">👤</div><div class="t"><b>${c.n}</b><span class="p">${c.ph}</span></div><div class="n" style="background:none;color:var(--glow);font-size:18px">📞</div></a>`).join("")}
 let callLog=[];try{callLog=JSON.parse(localStorage.getItem("deepchat_calllog")||"[]")}catch(e){}
@@ -526,8 +535,8 @@ function watchBlock(ph){if(unsubBlock)unsubBlock();
   if(d&&d.blocked){$("#suspendOverlay").classList.add("show");stopRingtone();stopStream();clearInterval(callTimerId);
    localStorage.removeItem("deepchat_session");if(unsubBlock)unsubBlock();unsubBlock=null;SESSION=null}
  },e=>{});}
-function bootApp(name,ph){SESSION=ph;localStorage.setItem("deepchat_session",ph);
- $("#accPhoneLbl").textContent=t().loggedAs+": "+ph;setMyName(name,ph);watchBlock(ph);show("home");applySettings()}
+function bootApp(name,ph){SESSION=ph;MY_NAME=name||ph;localStorage.setItem("deepchat_session",ph);
+ $("#accPhoneLbl").textContent=t().loggedAs+": "+ph;setMyName(name,ph);watchBlock(ph);loadFriends();show("home");applySettings()}
 $("#lGo").onclick=async()=>{const ph=normPhone($("#lPhone").value),pw=$("#lPass").value;err("#lErr");
  if(ph.length<7)return err("#lErr","errPhone");
  setBusy("#lGo",true);
@@ -581,9 +590,10 @@ $("#npGo").onclick=async()=>{const pw=$("#npPass").value;err("#npErr");
   toast(S.lang==="en"?"Password updated":"পাসওয়ার্ড বদলানো হয়েছে");show("login")}
  catch(e){toast("ইন্টারনেট সংযোগ সমস্যা")}
  finally{setBusy("#npGo",false)}};
-$("#logoutBtn").onclick=()=>{if(unsubBlock)unsubBlock();localStorage.removeItem("deepchat_session");SESSION=null;$("#lPhone").value="";$("#lPass").value="";show("login")};
-if(SESSION){db.collection("users").doc(SESSION).get().then(doc=>{
- if(doc.exists&&!doc.data().blocked){const d=doc.data();$("#accPhoneLbl").textContent=t().loggedAs+": "+SESSION;setMyName(d.name,SESSION);watchBlock(SESSION);show("home");applySettings()}
+$("#logoutBtn").onclick=()=>{if(unsubBlock)unsubBlock();if(unsubFriends)unsubFriends();if(msgUnsub)msgUnsub();friends=[];cur=null;
+ localStorage.removeItem("deepchat_session");SESSION=null;$("#lPhone").value="";$("#lPass").value="";show("login")};
+if(SESSION){const savedPh=SESSION;db.collection("users").doc(savedPh).get().then(doc=>{
+ if(doc.exists&&!doc.data().blocked)bootApp(doc.data().name,savedPh);
  else{localStorage.removeItem("deepchat_session");SESSION=null}
 }).catch(()=>{});}
 /* ---- calls (demo: UI + real camera/mic preview, no actual network call) ---- */
@@ -595,23 +605,23 @@ async function startSelfPreview(){
   $("#selfVideo").srcObject=callStream;$("#selfpv").style.display=callVideo&&!camOff?"block":"none"}
  catch(e){toast(S.lang==="en"?"Camera/mic permission needed":"ক্যামেরা/মাইক্রোফোনের অনুমতি দরকার")}}
 function fmtTime(s){const m=String(Math.floor(s/60)).padStart(2,"0"),x=String(s%60).padStart(2,"0");return m+":"+x}
-function connectCall(){stopRingtone();show("callActive");setAv("caAv",people[cur]);$("#caName").textContent=people[cur].n;callSecs=0;$("#caTimer").textContent="00:00";
+function connectCall(){stopRingtone();show("callActive");setAv("caAv",friends[cur]);$("#caName").textContent=friends[cur].n;callSecs=0;$("#caTimer").textContent="00:00";
  clearInterval(callTimerId);callTimerId=setInterval(()=>{callSecs++;$("#caTimer").textContent=fmtTime(callSecs)},1000);
  muted=false;camOff=false;speakerOn=true;$("#caMute").classList.remove("on");$("#caSpk").classList.toggle("on",speakerOn);$("#caCam").classList.remove("on");
  $("#hijabLayer").classList.remove("on");$("#hijabBtn").classList.remove("on");$("#hijabBtn").textContent="হিজাব ব্যবহার করুন";
  $("#hijabBtn").style.display=callVideo?"block":"none";
  if(callVideo)startSelfPreview()}
 $("#hijabBtn").onclick=()=>{const on=$("#hijabLayer").classList.toggle("on");$("#hijabBtn").classList.toggle("on",on);$("#hijabBtn").textContent=on?"হিজাব সরান":"হিজাব ব্যবহার করুন"};
-function endCall(){clearInterval(callTimerId);stopStream();logCall(people[cur].n,people[cur].e,callVideo?"video":"voice",false);show(callReturnView)}
-$("#voiceCallBtn").onclick=()=>{if(cur===null)return;callVideo=false;callReturnView="callTab";show("callOut");setAv("coAv",people[cur]);$("#coName").textContent=people[cur].n;
+function endCall(){clearInterval(callTimerId);stopStream();logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",false);show(callReturnView)}
+$("#voiceCallBtn").onclick=()=>{if(cur===null)return;callVideo=false;callReturnView="callTab";show("callOut");setAv("coAv",friends[cur]);$("#coName").textContent=friends[cur].n;
  setTimeout(()=>{if($("#callOut").classList.contains("show"))connectCall()},2600)};
-$("#videoCallBtn").onclick=()=>{if(cur===null)return;callVideo=true;callReturnView="callTab";show("callOut");setAv("coAv",people[cur]);$("#coName").textContent=people[cur].n;
+$("#videoCallBtn").onclick=()=>{if(cur===null)return;callVideo=true;callReturnView="callTab";show("callOut");setAv("coAv",friends[cur]);$("#coName").textContent=friends[cur].n;
  setTimeout(()=>{if($("#callOut").classList.contains("show"))connectCall()},2600)};
-$("#coEnd").onclick=()=>{logCall(people[cur].n,people[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
-$("#demoIncoming").onclick=()=>{const i=(Math.random()*people.length)|0;cur=i;callVideo=Math.random()<.5;callReturnView="callTab";show("callIn");setAv("ciAv",people[i]);$("#ciName").textContent=people[i].n;
+$("#coEnd").onclick=()=>{logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
+$("#demoIncoming").onclick=()=>{if(!friends.length)return toast("আগে কাউকে বন্ধু হিসেবে যোগ করুন");const i=(Math.random()*friends.length)|0;cur=i;callVideo=Math.random()<.5;callReturnView="callTab";show("callIn");setAv("ciAv",friends[i]);$("#ciName").textContent=friends[i].n;
  $("#ciLbl").textContent=callVideo?"ইনকামিং ভিডিও কল":"ইনকামিং ভয়েস কল";startRingtone()};
 $("#ciAccept").onclick=()=>connectCall();
-$("#ciDecline").onclick=()=>{stopRingtone();logCall(people[cur].n,people[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
+$("#ciDecline").onclick=()=>{stopRingtone();logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
 $("#caEnd").onclick=endCall;
 $("#caMute").onclick=()=>{muted=!muted;$("#caMute").classList.toggle("on",muted);if(callStream)callStream.getAudioTracks().forEach(t=>t.enabled=!muted)};
 $("#caSpk").onclick=()=>{speakerOn=!speakerOn;$("#caSpk").classList.toggle("on",speakerOn)};
@@ -631,7 +641,8 @@ $("#pfSlots").onclick=e=>{const rm=e.target.closest(".rm");if(rm){PF.images.spli
  const s=e.target.closest(".slot[data-add]");if(s&&PF.images.length<7){pfSlotSel=true;$("#pfFile").click()}};
 $("#pfFile").onchange=()=>{const f=$("#pfFile").files[0];if(!f)return;const r=new FileReader();
  r.onload=()=>{if(PF.images.length<7)PF.images.push(r.result);renderSlots()};r.readAsDataURL(f);$("#pfFile").value=""};
-$("#openPfSet").onclick=()=>{$("#pfH").value=PF.hours;$("#pfM").value=PF.minutes;$("#pfMultiSwi").classList.toggle("on",PF.multi);renderSlots();show("pfSet")};
+function openPfPopup(){$("#pfH").value=PF.hours;$("#pfM").value=PF.minutes;$("#pfMultiSwi").classList.toggle("on",PF.multi);renderSlots();show("pfSet")}
+$("#openPfSet").onclick=openPfPopup;
 $("#pfMultiSwi").onclick=()=>$("#pfMultiSwi").classList.toggle("on");
 $("#pfBack").onclick=()=>show("settings");
 $("#pfSave").onclick=()=>{PF.hours=Math.max(0,Math.min(23,+$("#pfH").value||0));PF.minutes=Math.max(0,Math.min(59,+$("#pfM").value||0));PF.multi=$("#pfMultiSwi").classList.contains("on");savePF();
@@ -668,7 +679,8 @@ function startRingtone(){if(!S.sound||ringNodes)return;
 function stopRingtone(){if(!ringNodes)return;try{ringNodes.src.stop();ringNodes.lfo.stop()}catch(e){}ringNodes=null}
 $("#snd").onclick=()=>{S.sound=!S.sound;saveS();applySettings()};
 function renderList(f=""){
- $("#list").innerHTML=people.map((p,i)=>({p,i})).filter(x=>x.p.n.includes(f)).map(({p,i})=>`<button class="row glass" data-i="${i}"><div class="av ${S.shape} ${(S.online&&p.on)?"on":""}">${p.e}</div><div class="t"><b>${p.n}</b><span class="p">${(hist[i]||[]).slice(-1)[0]?.t||p.p}</span></div>${p.u?`<div class="n">${p.u}</div>`:""}</button>`).join("")||'<p style="text-align:center;color:var(--dim)">কাউকে পাওয়া যায়নি। অন্য নাম লিখুন।</p>'}
+ if(!friends.length){$("#list").innerHTML='<p style="text-align:center;color:var(--dim)">এখনো কোনো বন্ধু যোগ করা হয়নি। নিচের ✚ বোতাম দিয়ে ফোন নম্বর দিয়ে যোগ করুন।</p>';return}
+ $("#list").innerHTML=friends.map((p,i)=>({p,i})).filter(x=>x.p.n.includes(f)).map(({p,i})=>`<button class="row glass" data-i="${i}"><div class="av ${S.shape} ${(S.online&&p.on)?"on":""}">${p.e}</div><div class="t"><b>${p.n}</b><span class="p">${p.p}</span></div>${p.u?`<div class="n">${p.u}</div>`:""}</button>`).join("")||'<p style="text-align:center;color:var(--dim)">কাউকে পাওয়া যায়নি। অন্য নাম লিখুন।</p>'}
 $("#q").oninput=e=>renderList(e.target.value.trim());
 $("#list").onclick=e=>{const r=e.target.closest(".row");if(r)open(+r.dataset.i)};
 const TOPLEVEL=["home","callTab","contactTab"];
@@ -676,17 +688,23 @@ function show(id){document.querySelectorAll(".view").forEach(v=>v.classList.togg
  $("#tabbar").classList.toggle("show",TOPLEVEL.includes(id));
  document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));
  if(id==="callTab")renderCallList();if(id==="contactTab")renderContactList();if(id==="settings"){$("#proName").textContent=$("#myNameLbl").textContent;$("#proPhone").textContent=SESSION||""}}
-function open(i){cur=i;const p=people[i];p.u=0;$("#cname").textContent=p.n;const a=$("#cav");a.textContent=p.e;$("#msgs").innerHTML="";
- hist[i]=hist[i]||[{w:"in",t:p.p}];hist[i].forEach(m=>add(m.w,m.t,false));show("chat");
- if(!hist[i].seen){hist[i].seen=1;setTimeout(()=>cur===i&&receive(i,"আজ কেমন আছো? 🌊"),1400)}}
-$("#back").onclick=()=>{cur=null;renderList();show("home")};
+function open(i){cur=i;const p=friends[i];p.u=0;$("#cname").textContent=p.n;const a=$("#cav");a.textContent=p.e;$("#msgs").innerHTML="";renderList();
+ if(msgUnsub)msgUnsub();
+ const cid=chatIdFor(SESSION,p.phone);let firstSnap=true;
+ msgUnsub=db.collection("chats").doc(cid).collection("messages").orderBy("ts").limitToLast(200).onSnapshot(snap=>{
+  snap.docChanges().forEach(ch=>{if(ch.type!=="added")return;const m=ch.doc.data();
+   add(m.from===SESSION?"out":"in",m.text||"",!firstSnap&&m.from!==SESSION);
+   if(!firstSnap&&m.from!==SESSION)bubbleSound();
+   p.p=m.text||p.p});
+  firstSnap=false},e=>{toast("চ্যাট লোড করা যায়নি")});
+ show("chat")}
+$("#back").onclick=()=>{cur=null;if(msgUnsub)msgUnsub();renderList();show("home")};
 function add(w,t,anim=true){const d=document.createElement("div");d.className="m "+w+(anim&&w==="in"?" pop":"");d.innerHTML=`${t.replace(/</g,"&lt;")}<time>${hm()}</time>`;
  if(anim&&w==="in"){const b=document.createElement("div");b.className="bub";for(let k=0;k<7;k++){const s=document.createElement("i"),z=6+Math.random()*10;s.style.cssText=`left:${8+Math.random()*80}%;width:${z}px;height:${z}px;--dx:${(Math.random()*30-15)|0}px;animation-delay:${k*70}ms`;b.append(s)}d.append(b);setTimeout(()=>b.remove(),2000)}
  $("#msgs").append(d);$("#msgs").scrollTop=1e9}
-function receive(i,t){hist[i].push({w:"in",t});if(cur===i){add("in",t);bubbleSound()}else{people[i].u++;toast("নতুন বার্তা: "+people[i].n);bubbleSound()}}
-function sendMsg(){const inp=$("#inp"),t=inp.value.trim();if(!t||cur===null)return;inp.value="";inp.focus();hist[cur].push({w:"out",t});add("out",t);blip(0,520);
- const i=cur,ty=document.createElement("div");ty.className="typing";ty.innerHTML="<i></i><i></i><i></i>";setTimeout(()=>{if(cur===i){$("#msgs").append(ty);$("#msgs").scrollTop=1e9}},500);
- setTimeout(()=>{ty.remove();receive(i,replies[(Math.random()*replies.length)|0])},1800)}
+function sendMsg(){const inp=$("#inp"),t=inp.value.trim();if(!t||cur===null)return;const p=friends[cur],cid=chatIdFor(SESSION,p.phone);inp.value="";inp.focus();blip(0,520);
+ db.collection("chats").doc(cid).set({participants:[SESSION,p.phone]},{merge:true});
+ db.collection("chats").doc(cid).collection("messages").add({from:SESSION,text:t,ts:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>toast("পাঠানো যায়নি, ইন্টারনেট চেক করুন"))}
 $("#send").onclick=sendMsg;$("#send").onmousedown=e=>e.preventDefault();$("#inp").onkeydown=e=>{if(e.key==="Enter")sendMsg()};
 /* fireflies */
 const cv=$("#fx"),cx=cv.getContext("2d");let W,H,F=[];
