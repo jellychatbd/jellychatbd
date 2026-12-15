@@ -70,6 +70,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chat-top small{font-size:12px;color:var(--dim)}
 .msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px 12px;scrollbar-width:none}
 .m{max-width:80%;position:relative;padding:10px 14px;font-size:var(--msz,16px);line-height:1.45;border:1px solid var(--edge);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.m.img-m{padding:6px}
+.m.img-m img{display:block;max-width:220px;max-height:280px;width:100%;border-radius:16px;object-fit:cover}
+.m.img-m time{padding:0 4px}
+.m.voice-m audio{display:block;width:210px;height:36px;max-width:60vw}
+.m.voice-m{padding:8px 10px}
+.rectimer{flex:1;color:#ff6b6b;font-size:15px;letter-spacing:.5px;padding-left:6px}
+.rectimer::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff6b6b;margin-right:7px;animation:recBlink 1s infinite}
+@keyframes recBlink{50%{opacity:.25}}
 .m time{display:block;font-size:11px;color:var(--dim);margin-top:3px;text-align:right}
 .in{align-self:flex-start;background:var(--glass);border-radius:22px 22px 22px 5px}
 .out{align-self:flex-end;background:var(--mine);border-radius:22px 22px 5px 22px}
@@ -281,6 +289,7 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
   </div>
  </section>
  <section class="view" id="callActive">
+  <video id="remoteVideo" autoplay playsinline style="position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;display:none"></video>
   <div class="selfpv" id="selfpv" style="display:none"><video id="selfVideo" autoplay playsinline muted></video>
    <div class="hijab" id="hijabLayer"><svg viewBox="0 0 92 130" preserveAspectRatio="none"><path d="M0 0 H92 V40 C92 20 78 6 60 4 C70 18 70 34 62 46 C58 30 50 20 46 16 C42 20 34 30 30 46 C22 34 22 18 32 4 C14 6 0 20 0 40 Z" fill="#eaf3ffe6" stroke="#bcd6f0" stroke-width="1"/></svg></div></div>
   <button class="gbtn hijabBtn" id="hijabBtn">হিজাব ব্যবহার করুন</button>
@@ -404,8 +413,6 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
     <h2 id="lblAcc">অ্যাকাউন্ট</h2>
     <div class="srow glass"><div class="lbl"><b id="accPhoneLbl"></b></div>
      <button class="gbtn" id="logoutBtn" aria-label="লগআউট">⏻</button></div>
-    <div class="srow glass"><div class="lbl"><b>ইনকামিং কল পরীক্ষা করুন</b><small>শুধু ডেমোর জন্য</small></div>
-     <button class="gbtn" id="demoIncoming" aria-label="ডেমো কল">📲</button></div>
     <div class="srow glass"><div class="lbl"><b>প্রোফাইল ছবি</b><small id="pfSumm">একটাও ছবি যোগ করা হয়নি</small></div>
      <button class="gbtn pfbtn" id="openPfSet" aria-label="প্রোফাইল ছবি বদলান">🖼️</button></div>
    </div>
@@ -425,10 +432,17 @@ html[dir="rtl"] .swi.on i{right:22px;left:auto}
    <button class="gbtn" id="videoCallBtn" aria-label="ভিডিও কল">🎥</button>
   </div>
   <div class="msgs" id="msgs"></div>
-  <div class="bar glass">
-   <button class="gbtn" data-toast="ছবি পাঠানো শীঘ্রই আসছে" aria-label="ছবি">📎</button>
+  <div class="bar glass" id="normalBar">
+   <button class="gbtn" id="imgBtn" aria-label="ছবি">📎</button>
+   <input type="file" id="imgFile" accept="image/*" style="display:none">
    <input id="inp" placeholder="বার্তা লিখুন" autocomplete="off" data-ph="msg">
+   <button class="gbtn" id="micBtn" aria-label="ভয়েস মেসেজ">🎙️</button>
    <button class="gbtn send" id="send" aria-label="পাঠান">➤</button>
+  </div>
+  <div class="bar glass" id="recBar" style="display:none">
+   <button class="gbtn" id="recCancel" aria-label="বাতিল">🗑️</button>
+   <span class="rectimer" id="recTimer">● 00:00</span>
+   <button class="gbtn send" id="recSend" aria-label="পাঠান">➤</button>
   </div>
  </section>
 </div>
@@ -536,7 +550,7 @@ function watchBlock(ph){if(unsubBlock)unsubBlock();
    localStorage.removeItem("deepchat_session");if(unsubBlock)unsubBlock();unsubBlock=null;SESSION=null}
  },e=>{});}
 function bootApp(name,ph){SESSION=ph;MY_NAME=name||ph;localStorage.setItem("deepchat_session",ph);
- $("#accPhoneLbl").textContent=t().loggedAs+": "+ph;setMyName(name,ph);watchBlock(ph);loadFriends();show("home");applySettings()}
+ $("#accPhoneLbl").textContent=t().loggedAs+": "+ph;setMyName(name,ph);watchBlock(ph);loadFriends();startIncomingWatcher();show("home");applySettings()}
 $("#lGo").onclick=async()=>{const ph=normPhone($("#lPhone").value),pw=$("#lPass").value;err("#lErr");
  if(ph.length<7)return err("#lErr","errPhone");
  setBusy("#lGo",true);
@@ -590,7 +604,8 @@ $("#npGo").onclick=async()=>{const pw=$("#npPass").value;err("#npErr");
   toast(S.lang==="en"?"Password updated":"পাসওয়ার্ড বদলানো হয়েছে");show("login")}
  catch(e){toast("ইন্টারনেট সংযোগ সমস্যা")}
  finally{setBusy("#npGo",false)}};
-$("#logoutBtn").onclick=()=>{if(unsubBlock)unsubBlock();if(unsubFriends)unsubFriends();if(msgUnsub)msgUnsub();friends=[];cur=null;
+$("#logoutBtn").onclick=()=>{if(unsubBlock)unsubBlock();if(unsubFriends)unsubFriends();if(msgUnsub)msgUnsub();if(incomingCallUnsub)incomingCallUnsub();
+ cleanupCall(false);friends=[];cur=null;
  localStorage.removeItem("deepchat_session");SESSION=null;$("#lPhone").value="";$("#lPass").value="";show("login")};
 if(SESSION){const savedPh=SESSION;db.collection("users").doc(savedPh).get().then(doc=>{
  if(doc.exists&&!doc.data().blocked)bootApp(doc.data().name,savedPh);
@@ -598,35 +613,81 @@ if(SESSION){const savedPh=SESSION;db.collection("users").doc(savedPh).get().then
 }).catch(()=>{});}
 /* ---- calls (demo: UI + real camera/mic preview, no actual network call) ---- */
 let callStream=null,callTimerId=null,callSecs=0,callVideo=false,facing="user",muted=false,camOff=false,speakerOn=true,callReturnView="home";
-function setAv(id,p){const e=$("#"+id);e.textContent=p.e;e.className="av "+S.shape+" cav140"}
+let pc=null,remoteStream=null,currentCallId=null,callDocUnsub=null,candUnsub=null,incomingCallUnsub=null,pendingIncoming=null;
+const RTC_CONFIG={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+function setAv(id,p){const e=$("#"+id);e.textContent=p?p.e:"👤";e.className="av "+S.shape+" cav140"}
 function stopStream(){if(callStream){callStream.getTracks().forEach(tr=>tr.stop());callStream=null}$("#selfpv").style.display="none"}
-async function startSelfPreview(){
- try{callStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:true});
-  $("#selfVideo").srcObject=callStream;$("#selfpv").style.display=callVideo&&!camOff?"block":"none"}
- catch(e){toast(S.lang==="en"?"Camera/mic permission needed":"ক্যামেরা/মাইক্রোফোনের অনুমতি দরকার")}}
+async function getLocalMedia(video){
+ try{callStream=await navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode:facing}:false});
+  if(video)$("#selfVideo").srcObject=callStream;return true}
+ catch(e){toast(S.lang==="en"?"Camera/mic permission needed":"ক্যামেরা/মাইক্রোফোনের অনুমতি দরকার");return false}}
 function fmtTime(s){const m=String(Math.floor(s/60)).padStart(2,"0"),x=String(s%60).padStart(2,"0");return m+":"+x}
-function connectCall(){stopRingtone();show("callActive");setAv("caAv",friends[cur]);$("#caName").textContent=friends[cur].n;callSecs=0;$("#caTimer").textContent="00:00";
- clearInterval(callTimerId);callTimerId=setInterval(()=>{callSecs++;$("#caTimer").textContent=fmtTime(callSecs)},1000);
+function connectCall(){stopRingtone();show("callActive");
+ setAv("caAv",cur!==null?friends[cur]:null);$("#caName").textContent=cur!==null?friends[cur].n:(pendingIncoming?pendingIncoming.fromName:"");
+ callSecs=0;$("#caTimer").textContent="00:00";clearInterval(callTimerId);
+ callTimerId=setInterval(()=>{callSecs++;$("#caTimer").textContent=fmtTime(callSecs)},1000);
  muted=false;camOff=false;speakerOn=true;$("#caMute").classList.remove("on");$("#caSpk").classList.toggle("on",speakerOn);$("#caCam").classList.remove("on");
  $("#hijabLayer").classList.remove("on");$("#hijabBtn").classList.remove("on");$("#hijabBtn").textContent="হিজাব ব্যবহার করুন";
  $("#hijabBtn").style.display=callVideo?"block":"none";
- if(callVideo)startSelfPreview()}
+ $("#selfpv").style.display=callVideo?"block":"none";$("#remoteVideo").style.display=callVideo?"block":"none";
+ pendingIncoming=null}
 $("#hijabBtn").onclick=()=>{const on=$("#hijabLayer").classList.toggle("on");$("#hijabBtn").classList.toggle("on",on);$("#hijabBtn").textContent=on?"হিজাব সরান":"হিজাব ব্যবহার করুন"};
-function endCall(){clearInterval(callTimerId);stopStream();logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",false);show(callReturnView)}
-$("#voiceCallBtn").onclick=()=>{if(cur===null)return;callVideo=false;callReturnView="callTab";show("callOut");setAv("coAv",friends[cur]);$("#coName").textContent=friends[cur].n;
- setTimeout(()=>{if($("#callOut").classList.contains("show"))connectCall()},2600)};
-$("#videoCallBtn").onclick=()=>{if(cur===null)return;callVideo=true;callReturnView="callTab";show("callOut");setAv("coAv",friends[cur]);$("#coName").textContent=friends[cur].n;
- setTimeout(()=>{if($("#callOut").classList.contains("show"))connectCall()},2600)};
-$("#coEnd").onclick=()=>{logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
-$("#demoIncoming").onclick=()=>{if(!friends.length)return toast("আগে কাউকে বন্ধু হিসেবে যোগ করুন");const i=(Math.random()*friends.length)|0;cur=i;callVideo=Math.random()<.5;callReturnView="callTab";show("callIn");setAv("ciAv",friends[i]);$("#ciName").textContent=friends[i].n;
- $("#ciLbl").textContent=callVideo?"ইনকামিং ভিডিও কল":"ইনকামিং ভয়েস কল";startRingtone()};
-$("#ciAccept").onclick=()=>connectCall();
-$("#ciDecline").onclick=()=>{stopRingtone();logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",true);show(callReturnView)};
+function cleanupCall(goBack){if(pc){pc.close();pc=null}if(callDocUnsub){callDocUnsub();callDocUnsub=null}if(candUnsub){candUnsub();candUnsub=null}
+ stopStream();clearInterval(callTimerId);stopRingtone();remoteStream=null;$("#remoteVideo").srcObject=null;$("#remoteVideo").style.display="none";
+ currentCallId=null;pendingIncoming=null;if(goBack)show(callReturnView)}
+function endCall(){if(currentCallId)db.collection("calls").doc(currentCallId).update({status:"ended"}).catch(()=>{});
+ if(cur!==null)logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",false);cleanupCall(true)}
+async function startOutgoingCall(video){if(cur===null)return;const friend=friends[cur];callVideo=video;callReturnView="callTab";
+ show("callOut");setAv("coAv",friend);$("#coName").textContent=friend.n;
+ if(!await getLocalMedia(video)){show(callReturnView);return}
+ pc=new RTCPeerConnection(RTC_CONFIG);callStream.getTracks().forEach(tr=>pc.addTrack(tr,callStream));
+ remoteStream=new MediaStream();$("#remoteVideo").srcObject=remoteStream;
+ pc.ontrack=e=>e.streams[0].getTracks().forEach(tr=>remoteStream.addTrack(tr));
+ const callRef=db.collection("calls").doc();currentCallId=callRef.id;
+ pc.onicecandidate=e=>{if(e.candidate)callRef.collection("callerCandidates").add(e.candidate.toJSON())};
+ const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+ await callRef.set({from:SESSION,fromName:MY_NAME,to:friend.phone,type:video?"video":"voice",status:"ringing",offer:{type:offer.type,sdp:offer.sdp},createdAt:Date.now()});
+ candUnsub=callRef.collection("calleeCandidates").onSnapshot(snap=>{snap.docChanges().forEach(ch=>{if(ch.type==="added"&&pc)pc.addIceCandidate(new RTCIceCandidate(ch.doc.data())).catch(()=>{})})});
+ callDocUnsub=callRef.onSnapshot(async doc=>{const d=doc.data();if(!d)return;
+  if(d.status==="declined"||d.status==="ended"){if(d.status==="declined")toast("কল গ্রহণ করা হয়নি");cleanupCall(true);return}
+  if(d.answer&&pc&&!pc.currentRemoteDescription){await pc.setRemoteDescription(new RTCSessionDescription(d.answer));connectCall()}});
+ setTimeout(()=>{if(currentCallId===callRef.id&&pc&&!pc.currentRemoteDescription){db.collection("calls").doc(callRef.id).update({status:"ended"}).catch(()=>{});logCall(friend.n,friend.e,video?"video":"voice",true);cleanupCall(true)}},30000)}
+$("#voiceCallBtn").onclick=()=>startOutgoingCall(false);
+$("#videoCallBtn").onclick=()=>startOutgoingCall(true);
+$("#coEnd").onclick=()=>{if(currentCallId)db.collection("calls").doc(currentCallId).update({status:"ended"}).catch(()=>{});
+ if(cur!==null)logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",true);cleanupCall(true)};
+function startIncomingWatcher(){if(incomingCallUnsub)incomingCallUnsub();
+ incomingCallUnsub=db.collection("calls").where("to","==",SESSION).where("status","==","ringing").onSnapshot(snap=>{
+  snap.docChanges().forEach(ch=>{if(ch.type!=="added")return;const d=ch.doc.data();pendingIncoming={id:ch.doc.id,...d};
+   const idx=friends.findIndex(f=>f.phone===d.from);cur=idx>=0?idx:null;callVideo=d.type==="video";callReturnView="callTab";
+   show("callIn");setAv("ciAv",idx>=0?friends[idx]:null);$("#ciName").textContent=d.fromName||d.from;
+   $("#ciLbl").textContent=callVideo?"ইনকামিং ভিডিও কল":"ইনকামিং ভয়েস কল";startRingtone()})},e=>{})}
+$("#ciAccept").onclick=async()=>{if(!pendingIncoming)return;const inc=pendingIncoming;stopRingtone();
+ const callRef=db.collection("calls").doc(inc.id);
+ if(!await getLocalMedia(callVideo)){callRef.update({status:"declined"}).catch(()=>{});show(callReturnView);return}
+ pc=new RTCPeerConnection(RTC_CONFIG);callStream.getTracks().forEach(tr=>pc.addTrack(tr,callStream));
+ remoteStream=new MediaStream();$("#remoteVideo").srcObject=remoteStream;
+ pc.ontrack=e=>e.streams[0].getTracks().forEach(tr=>remoteStream.addTrack(tr));
+ pc.onicecandidate=e=>{if(e.candidate)callRef.collection("calleeCandidates").add(e.candidate.toJSON())};
+ await pc.setRemoteDescription(new RTCSessionDescription(inc.offer));
+ const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+ await callRef.update({answer:{type:answer.type,sdp:answer.sdp},status:"accepted"});
+ currentCallId=inc.id;
+ candUnsub=callRef.collection("callerCandidates").onSnapshot(snap=>{snap.docChanges().forEach(ch=>{if(ch.type==="added"&&pc)pc.addIceCandidate(new RTCIceCandidate(ch.doc.data())).catch(()=>{})})});
+ callDocUnsub=callRef.onSnapshot(doc=>{const d=doc.data();if(d&&d.status==="ended")cleanupCall(true)});
+ connectCall()};
+$("#ciDecline").onclick=()=>{if(pendingIncoming)db.collection("calls").doc(pendingIncoming.id).update({status:"declined"}).catch(()=>{});stopRingtone();
+ if(cur!==null)logCall(friends[cur].n,friends[cur].e,callVideo?"video":"voice",true);show(callReturnView);pendingIncoming=null};
 $("#caEnd").onclick=endCall;
 $("#caMute").onclick=()=>{muted=!muted;$("#caMute").classList.toggle("on",muted);if(callStream)callStream.getAudioTracks().forEach(t=>t.enabled=!muted)};
 $("#caSpk").onclick=()=>{speakerOn=!speakerOn;$("#caSpk").classList.toggle("on",speakerOn)};
 $("#caCam").onclick=()=>{if(!callVideo)return;camOff=!camOff;$("#caCam").classList.toggle("on",camOff);$("#selfpv").style.display=camOff?"none":"block";if(callStream)callStream.getVideoTracks().forEach(t=>t.enabled=!camOff)};
-$("#caFlip").onclick=async()=>{if(!callVideo)return;facing=facing==="user"?"environment":"user";stopStream();await startSelfPreview()};
+$("#caFlip").onclick=async()=>{if(!callVideo)return;facing=facing==="user"?"environment":"user";
+ try{const ns=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});const nt=ns.getVideoTracks()[0];
+  if(callStream)callStream.getVideoTracks().forEach(t=>t.stop());
+  if(pc){const sender=pc.getSenders().find(s=>s.track&&s.track.kind==="video");if(sender)sender.replaceTrack(nt)}
+  const oldAudio=callStream?callStream.getAudioTracks():[];callStream=new MediaStream([nt,...oldAudio]);$("#selfVideo").srcObject=callStream}
+ catch(e){toast("ক্যামেরা বদলানো যায়নি")}};
 /* ---- own profile photo slideshow (demo: stored in this browser) ---- */
 let PF={hours:0,minutes:0,images:[],multi:true};try{Object.assign(PF,JSON.parse(localStorage.getItem("deepchat_pf")||"{}"))}catch(e){}
 let pfTimerId=null,pfIdx=0,pfSlotSel=null;
@@ -692,19 +753,58 @@ function open(i){cur=i;const p=friends[i];p.u=0;$("#cname").textContent=p.n;cons
  if(msgUnsub)msgUnsub();
  const cid=chatIdFor(SESSION,p.phone);let firstSnap=true;
  msgUnsub=db.collection("chats").doc(cid).collection("messages").orderBy("ts").limitToLast(200).onSnapshot(snap=>{
-  snap.docChanges().forEach(ch=>{if(ch.type!=="added")return;const m=ch.doc.data();
-   add(m.from===SESSION?"out":"in",m.text||"",!firstSnap&&m.from!==SESSION);
-   if(!firstSnap&&m.from!==SESSION)bubbleSound();
-   p.p=m.text||p.p});
+  snap.docChanges().forEach(ch=>{if(ch.type!=="added")return;const m=ch.doc.data(),mine=m.from===SESSION,anim=!firstSnap&&!mine;
+   if(m.type==="image"){addImage(mine?"out":"in",m.data,anim);p.p="📷 ছবি"}
+   else if(m.type==="voice"){addVoice(mine?"out":"in",m.data,m.duration,anim);p.p="🎙️ ভয়েস মেসেজ"}
+   else{add(mine?"out":"in",m.text||"",anim);p.p=m.text||p.p}
+   if(anim)bubbleSound()});
   firstSnap=false},e=>{toast("চ্যাট লোড করা যায়নি")});
  show("chat")}
 $("#back").onclick=()=>{cur=null;if(msgUnsub)msgUnsub();renderList();show("home")};
 function add(w,t,anim=true){const d=document.createElement("div");d.className="m "+w+(anim&&w==="in"?" pop":"");d.innerHTML=`${t.replace(/</g,"&lt;")}<time>${hm()}</time>`;
  if(anim&&w==="in"){const b=document.createElement("div");b.className="bub";for(let k=0;k<7;k++){const s=document.createElement("i"),z=6+Math.random()*10;s.style.cssText=`left:${8+Math.random()*80}%;width:${z}px;height:${z}px;--dx:${(Math.random()*30-15)|0}px;animation-delay:${k*70}ms`;b.append(s)}d.append(b);setTimeout(()=>b.remove(),2000)}
  $("#msgs").append(d);$("#msgs").scrollTop=1e9}
+function addVoice(w,url,dur,anim=true){const d=document.createElement("div");d.className="m voice-m "+w+(anim&&w==="in"?" pop":"");d.innerHTML=`<audio controls src="${url}"></audio><time>${fmtTime(dur||0)} · ${hm()}</time>`;
+ if(anim&&w==="in"){const b=document.createElement("div");b.className="bub";for(let k=0;k<7;k++){const s=document.createElement("i"),z=6+Math.random()*10;s.style.cssText=`left:${8+Math.random()*80}%;width:${z}px;height:${z}px;--dx:${(Math.random()*30-15)|0}px;animation-delay:${k*70}ms`;b.append(s)}d.append(b);setTimeout(()=>b.remove(),2000)}
+ $("#msgs").append(d);$("#msgs").scrollTop=1e9}
+function sendVoice(dataUrl,dur){const p=friends[cur],cid=chatIdFor(SESSION,p.phone);blip(0,520);
+ db.collection("chats").doc(cid).set({participants:[SESSION,p.phone]},{merge:true});
+ db.collection("chats").doc(cid).collection("messages").add({from:SESSION,type:"voice",data:dataUrl,duration:dur,ts:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>toast("পাঠানো যায়নি, ইন্টারনেট চেক করুন"))}
+let mediaRecorder=null,recChunks=[],recStream=null,recTimerId=null,recSecs=0,recCancelled=false;
+function stopRecordingUI(){clearInterval(recTimerId);$("#normalBar").style.display="flex";$("#recBar").style.display="none";if(recStream)recStream.getTracks().forEach(tr=>tr.stop())}
+$("#micBtn").onclick=async()=>{if(cur===null)return;
+ try{recStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  mediaRecorder=new MediaRecorder(recStream);recChunks=[];recCancelled=false;
+  mediaRecorder.ondataavailable=e=>recChunks.push(e.data);
+  mediaRecorder.onstop=()=>{stopRecordingUI();if(recCancelled)return;
+   const blob=new Blob(recChunks,{type:"audio/webm"}),dur=recSecs;
+   if(blob.size>900000){toast("ভয়েস মেসেজ খুব বড়, ছোট ক্লিপ পাঠান");return}
+   const r=new FileReader();r.onload=()=>sendVoice(r.result,dur);r.readAsDataURL(blob)};
+  mediaRecorder.start();recSecs=0;$("#recTimer").textContent="● 00:00";
+  $("#normalBar").style.display="none";$("#recBar").style.display="flex";
+  recTimerId=setInterval(()=>{recSecs++;$("#recTimer").textContent="● "+fmtTime(recSecs);if(recSecs>=60&&mediaRecorder.state!=="inactive")mediaRecorder.stop()},1000)}
+ catch(e){toast("মাইক্রোফোনের অনুমতি দরকার")}};
+$("#recCancel").onclick=()=>{recCancelled=true;if(mediaRecorder&&mediaRecorder.state!=="inactive")mediaRecorder.stop();else stopRecordingUI()};
+$("#recSend").onclick=()=>{if(mediaRecorder&&mediaRecorder.state!=="inactive")mediaRecorder.stop()};
+function addImage(w,url,anim=true){const d=document.createElement("div");d.className="m img-m "+w+(anim&&w==="in"?" pop":"");d.innerHTML=`<img src="${url}" alt="ছবি"><time>${hm()}</time>`;
+ if(anim&&w==="in"){const b=document.createElement("div");b.className="bub";for(let k=0;k<7;k++){const s=document.createElement("i"),z=6+Math.random()*10;s.style.cssText=`left:${8+Math.random()*80}%;width:${z}px;height:${z}px;--dx:${(Math.random()*30-15)|0}px;animation-delay:${k*70}ms`;b.append(s)}d.append(b);setTimeout(()=>b.remove(),2000)}
+ $("#msgs").append(d);$("#msgs").scrollTop=1e9}
 function sendMsg(){const inp=$("#inp"),t=inp.value.trim();if(!t||cur===null)return;const p=friends[cur],cid=chatIdFor(SESSION,p.phone);inp.value="";inp.focus();blip(0,520);
  db.collection("chats").doc(cid).set({participants:[SESSION,p.phone]},{merge:true});
- db.collection("chats").doc(cid).collection("messages").add({from:SESSION,text:t,ts:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>toast("পাঠানো যায়নি, ইন্টারনেট চেক করুন"))}
+ db.collection("chats").doc(cid).collection("messages").add({from:SESSION,type:"text",text:t,ts:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>toast("পাঠানো যায়নি, ইন্টারনেট চেক করুন"))}
+$("#imgBtn").onclick=()=>{if(cur===null)return;$("#imgFile").click()};
+$("#imgFile").onchange=()=>{const f=$("#imgFile").files[0];$("#imgFile").value="";if(!f||cur===null)return;
+ const r=new FileReader();
+ r.onload=()=>{const img=new Image();img.onload=()=>{
+  let w=img.width,h=img.height;const max=720;if(w>max||h>max){if(w>h){h=Math.round(h*max/w);w=max}else{w=Math.round(w*max/h);h=max}}
+  const cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(img,0,0,w,h);
+  const data=cv.toDataURL("image/jpeg",.6);
+  if(data.length>900000){toast("ছবিটা খুব বড়, অন্য একটা চেষ্টা করুন");return}
+  const p=friends[cur],cid=chatIdFor(SESSION,p.phone);blip(0,520);
+  db.collection("chats").doc(cid).set({participants:[SESSION,p.phone]},{merge:true});
+  db.collection("chats").doc(cid).collection("messages").add({from:SESSION,type:"image",data,ts:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>toast("পাঠানো যায়নি, ইন্টারনেট চেক করুন"))};
+  img.src=r.result};
+ r.readAsDataURL(f)};
 $("#send").onclick=sendMsg;$("#send").onmousedown=e=>e.preventDefault();$("#inp").onkeydown=e=>{if(e.key==="Enter")sendMsg()};
 /* fireflies */
 const cv=$("#fx"),cx=cv.getContext("2d");let W,H,F=[];
